@@ -1,0 +1,44 @@
+name: Publier et vérifier High Society 0.5.4
+on:
+  push:
+    branches: [distribution-0.5.4]
+permissions:
+  contents: write
+jobs:
+  publication:
+    if: github.repository == 'admin-rayv/high-society-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Vérifier le fichier signé
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q
+          git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git archive FETCH_HEAD -- 'apk-*' | tar -x
+          cat apk-?? > High-Society.apk
+          echo 'd606377f9e3fc09e814ee7a8f98d3cbd1a79f5decd6f8af36bf478312d1e77c0  High-Society.apk' | sha256sum --check
+          unzip -tq High-Society.apk
+      - name: Publier la version Android
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view v0.5.4 >/dev/null 2>&1; then
+            gh release create v0.5.4 High-Society.apk --target main --latest --title 'High Society 0.5.4 pour Android' --notes 'Télécharge le fichier **High-Society.apk** ci-dessous sur ton téléphone Android. Cette version de la cabine inclut les six sacoches ajustées et les retouches des vêtements et des chaussures.'
+          fi
+      - name: Tester le lien public sans authentification
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attente in 0 5 15 30; do
+            sleep "$attente"
+            if curl -q --proto '=https' --proto-redir '=https' -fsSL --max-time 40 'https://github.com/admin-rayv/high-society-android/releases/latest/download/High-Society.apk' -o public.apk && cmp High-Society.apk public.apk; then
+              sha256sum public.apk
+              exit 0
+            fi
+          done
+          exit 1
